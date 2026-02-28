@@ -1,0 +1,292 @@
+import React, { useState, useEffect } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Heart, Camera, ImagePlus, User, Send, Lock } from "lucide-react";
+import { motion } from "framer-motion";
+
+export default function MemoidApp() {
+  const [isLogged, setIsLogged] = useState(false);
+  const [isLoginView, setIsLoginView] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [profilePic, setProfilePic] = useState(null);
+  const [view, setView] = useState("feed");
+  const [posts, setPosts] = useState([]);
+  const [newPost, setNewPost] = useState("");
+  const [mediaPreview, setMediaPreview] = useState(null);
+  const [mediaType, setMediaType] = useState(null);
+  const [chatUser, setChatUser] = useState("");
+  const [messages, setMessages] = useState({});
+  const [newMessage, setNewMessage] = useState("");
+
+  // Load global posts
+  useEffect(() => {
+    const savedPosts = JSON.parse(localStorage.getItem("memoid_posts")) || [];
+    setPosts(savedPosts);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("memoid_posts", JSON.stringify(posts));
+  }, [posts]);
+
+  // Load chats
+  useEffect(() => {
+    const savedMessages = JSON.parse(localStorage.getItem("memoid_messages")) || {};
+    setMessages(savedMessages);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("memoid_messages", JSON.stringify(messages));
+  }, [messages]);
+
+  const register = () => {
+    if (!username || !password) return alert("Inserisci username e password");
+
+    const userData = { username, password, profilePic, followers: [], following: [] };
+    localStorage.setItem("memoid_user_" + username, JSON.stringify(userData));
+    setIsLogged(true);
+  };
+
+  const login = () => {
+    const saved = localStorage.getItem("memoid_user_" + username);
+    if (!saved) return alert("Utente non trovato");
+    const parsed = JSON.parse(saved);
+    if (parsed.password !== password) return alert("Password errata");
+    setProfilePic(parsed.profilePic);
+    setIsLogged(true);
+  };
+
+  const logout = () => {
+    setIsLogged(false);
+    setUsername("");
+    setPassword("");
+  };
+
+  const handleProfilePic = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setProfilePic(reader.result);
+      if (username) {
+        const saved = JSON.parse(localStorage.getItem("memoid_user_" + username));
+        if (saved) {
+          saved.profilePic = reader.result;
+          localStorage.setItem("memoid_user_" + username, JSON.stringify(saved));
+        }
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const addPost = () => {
+    if (!newPost && !mediaPreview) return;
+
+    const post = {
+      id: Date.now(),
+      author: username,
+      profilePic,
+      content: newPost,
+      media: mediaPreview,
+      mediaType,
+      likes: []
+    };
+
+    setPosts([post, ...posts]);
+    setNewPost("");
+    setMediaPreview(null);
+    setMediaType(null);
+  };
+
+
+  const toggleLike = (id) => {
+    setPosts(posts.map(p => {
+      if (p.id !== id) return p;
+      const liked = p.likes.includes(username);
+      return { ...p, likes: liked ? p.likes.filter(u => u !== username) : [...p.likes, username] };
+    }));
+  };
+
+  const sendMessage = () => {
+    if (!newMessage || !chatUser) return;
+    const chatKey = [username, chatUser].sort().join("_");
+    setMessages({
+      ...messages,
+      [chatKey]: [...(messages[chatKey] || []), { from: username, text: newMessage }]
+    });
+    setNewMessage("");
+  };
+
+  const currentChatKey = [username, chatUser].sort().join("_");
+
+  const totalLikes = posts.filter(p => p.author === username).reduce((acc, p) => acc + p.likes.length, 0);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-red-300 via-yellow-200 via-green-200 via-blue-200 to-purple-300 p-6 flex flex-col items-center">
+      <h1 className="text-5xl font-extrabold mb-6 bg-gradient-to-r from-red-500 via-yellow-500 via-green-500 via-blue-500 to-purple-600 bg-clip-text text-transparent">
+        🌈 Memoid
+      </h1>
+
+      {!isLogged && (
+        <Card className="w-full max-w-md p-6 rounded-3xl shadow-2xl bg-white border-4 border-purple-400">
+          <CardContent className="space-y-4 flex flex-col items-center">
+
+            <label className="cursor-pointer flex flex-col items-center">
+              {profilePic
+                ? <img src={profilePic} className="w-24 h-24 rounded-full object-cover border-4 border-rainbow" />
+                : <User size={80} className="text-purple-400" />}
+              <span className="text-sm text-purple-500 mt-2">Clicca per cambiare</span>
+              <input type="file" accept="image/*" className="hidden" onChange={handleProfilePic} />
+            </label>
+
+            <h2 className="text-xl font-bold">{isLoginView ? "Login" : "Registrati"}</h2>
+
+            <Input placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} />
+            <Input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+
+            <Button className="w-full bg-gradient-to-r from-red-500 via-yellow-500 via-green-500 via-blue-500 to-purple-600 text-white" onClick={isLoginView ? login : register}>
+              <Lock className="mr-2 h-4 w-4" /> {isLoginView ? "Accedi" : "Crea Account"}
+            </Button>
+
+            <p className="text-sm text-gray-500 cursor-pointer" onClick={() => setIsLoginView(!isLoginView)}>
+              {isLoginView ? "Non hai un account? Registrati" : "Hai già un account? Login"}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {isLogged && (
+        <div className="w-full max-w-3xl space-y-6">
+
+          <div className="flex justify-between bg-white p-4 rounded-3xl shadow-xl items-center border-4 border-yellow-300">
+            <div className="flex gap-4">
+              <Button variant="ghost" onClick={() => setView("feed")}>Feed</Button>
+              <Button variant="ghost" onClick={() => setView("profile")}>Profilo</Button>
+              <Button variant="ghost" onClick={() => setView("chat")}>Chat</Button>
+              <Button variant="ghost" onClick={logout}>Logout</Button>
+            </div>
+
+            <label className="cursor-pointer flex flex-col items-center">
+              {profilePic
+                ? <img src={profilePic} className="w-10 h-10 rounded-full object-cover border-2 border-purple-500" />
+                : <User className="text-purple-500" />}
+              <span className="text-xs text-purple-500">Cambia</span>
+              <input type="file" accept="image/*" className="hidden" onChange={handleProfilePic} />
+            </label>
+          </div>
+
+          {view === "feed" && (
+            <>
+              <Card className="p-4 rounded-3xl shadow-xl bg-white border-4 border-green-300">
+                <CardContent className="space-y-4">
+                  <Textarea placeholder="Scrivi un ricordo..." value={newPost} onChange={(e) => setNewPost(e.target.value)} />
+
+                  <label className="cursor-pointer text-blue-500 flex gap-2 items-center">
+                    <ImagePlus size={16} />
+                    <input
+                      type="file"
+                      accept="image/*,video/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files[0];
+                        if (!file) return;
+
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                          setMediaPreview(reader.result);
+                          setMediaType(file.type.startsWith("video") ? "video" : "image");
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                    Aggiungi Foto o Video
+                  </label>
+
+                  {mediaPreview && (
+                    mediaType === "image" ? (
+                      <img src={mediaPreview} className="w-full rounded-2xl border-4 border-pink-300" />
+                    ) : (
+                      <video src={mediaPreview} controls className="w-full rounded-2xl border-4 border-pink-300" />
+                    )
+                  )}
+
+                  <Button className="w-full bg-gradient-to-r from-green-400 to-blue-500 text-white" onClick={addPost}>
+                    <Camera className="mr-2 h-4 w-4" /> Pubblica
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {posts.map(post => (
+                <motion.div key={post.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                  <Card className="bg-white p-4 rounded-3xl shadow-2xl border-4 border-purple-200">
+                    <CardContent className="space-y-4">
+                      <div className="flex items-center gap-2">
+                        {post.profilePic
+                          ? <img src={post.profilePic} className="w-10 h-10 rounded-full object-cover" />
+                          : <User />}
+                        <div>
+                          <p className="font-semibold">{post.author}</p>
+                          <p className="text-xs text-gray-500">@{post.author}</p>
+                        </div>
+                      </div>
+
+                      {post.media && (
+                        post.mediaType === "image"
+                          ? <img src={post.media} className="w-full rounded-2xl" />
+                          : <video src={post.media} controls className="w-full rounded-2xl" />
+                      )}
+
+                      <Button variant="ghost" onClick={() => toggleLike(post.id)}>
+                        <Heart className="mr-2 text-red-500" /> {post.likes.length}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              ))}
+            </>
+          )}
+
+          {view === "profile" && (
+            <Card className="p-6 rounded-3xl shadow-xl bg-white text-center border-4 border-blue-300">
+              {profilePic
+                ? <img src={profilePic} className="w-28 h-28 rounded-full mx-auto object-cover border-4 border-purple-400" />
+                : <User size={100} className="mx-auto text-purple-400" />}
+              <h2 className="text-2xl font-bold mt-4">{username}</h2>
+              <p className="text-gray-500">@{username}</p>
+
+              <div className="flex justify-center gap-6 mt-4 text-sm">
+                <div><strong>0</strong><br/>Followers</div>
+                <div><strong>0</strong><br/>Seguiti</div>
+                <div><strong>{totalLikes}</strong><br/>Likes</div>
+              </div>
+            </Card>
+          )}
+
+          {view === "chat" && (
+            <Card className="p-4 rounded-3xl shadow-xl bg-white border-4 border-pink-300">
+              <CardContent className="space-y-4">
+                <Input placeholder="Scrivi username amico..." value={chatUser} onChange={(e) => setChatUser(e.target.value)} />
+
+                <div className="h-60 overflow-y-auto bg-yellow-100 rounded-xl p-2 space-y-2">
+                  {(messages[currentChatKey] || []).map((m, i) => (
+                    <div key={i} className={`p-2 rounded-xl text-sm ${m.from === username ? "bg-green-200" : "bg-white"}`}>
+                      <strong>{m.from}: </strong>{m.text}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex gap-2">
+                  <Input placeholder="Messaggio..." value={newMessage} onChange={(e) => setNewMessage(e.target.value)} />
+                  <Button onClick={sendMessage}><Send size={16} /></Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+        </div>
+      )}
+    </div>
+  );
+}
